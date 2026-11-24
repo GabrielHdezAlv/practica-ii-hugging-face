@@ -1,0 +1,9 @@
+gradio
+pandas
+torch
+transformers>=4.53,<5  # v5 elimina el pipeline "translation"; SmolLM3 pide >=4.53
+sentencepiece
+sacremoses
+accelerate
+diffusers
+soundfile
