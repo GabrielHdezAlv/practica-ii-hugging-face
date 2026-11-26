@@ -19,4 +19,4 @@ Formato: una fila por km (`Split` = 1, 2, 3…, el último suele ser parcial) y 
 
 ## Datos de ejemplo
 
-Los 26 CSV de `data/` (7 vecinos, del 2 al 22 de noviembre de 2026) son **sintéticos**. Se generaron imitando una exportación real de COROS para poder probar la app sin datos personales. Tienen el mismo formato: cada fichero trae splits por km, un último split parcial y la fila `Summary` con los totales.
+Los 31 CSV de `data/` (8 vecinos, del 2 al 22 de noviembre de 2026; los de `diego_` siguen el perfil de una carrera real suya) son **sintéticos**. Se generaron imitando una exportación real de COROS para poder probar la app sin datos personales. Tienen el mismo formato: cada fichero trae splits por km, un último split parcial y la fila `Summary` con los totales.

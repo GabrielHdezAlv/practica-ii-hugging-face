@@ -30,7 +30,7 @@ app.py              # Interfaz Gradio (pestañas y eventos)
 datos.py            # Carga y cálculos del CSV con pandas
 modelos.py          # Carga y llamadas a cada modelo de Hugging Face
 medir_tiempos.py    # 4 llamadas por modelo + tiempos para la tabla comparativa
-data/               # 26 CSV sintéticos de 7 vecinos (formato COROS, uno por actividad)
+data/               # 31 CSV sintéticos de 8 vecinos (formato COROS, uno por actividad)
 resultados/         # Audios, imágenes y CSV de tiempos generados
 ```
 
