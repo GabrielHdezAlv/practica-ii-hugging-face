@@ -50,6 +50,14 @@ def _rutas_reto(archivos):
     return base + subidos
 
 
+def _aviso_saltados(saltados):
+    """[(nombre, motivo)] -> texto para el cuadro Estado ('' si no se ha saltado nada)."""
+    if not saltados:
+        return ""
+    lineas = "\n".join(f"  · {nombre}: {motivo}" for nombre, motivo in saltados)
+    return f"\nNo se han usado {len(saltados)} fichero(s):\n{lineas}"
+
+
 def _tabla_ranking(resumen):
     filas = [[r["posicion"], r["vecino"], r["km"], r["actividades"], r["ritmo_medio"]] for r in resumen["ranking"]]
     return pd.DataFrame(filas, columns=COLUMNAS_RANKING)
@@ -68,19 +76,20 @@ def flujo_reto(archivos_csv, max_tokens, tono, modelo_traduccion, estilo):
         yield "", "", None, vacia, "1/4 Leyendo datos..."
 
         df = datos.cargar_actividades(rutas)
+        aviso = _aviso_saltados(df.attrs.get("saltados", []))  # sin el panel de logs, se avisa en Estado
         resumen = datos.resumen_reto(df)
         tabla = _tabla_ranking(resumen)
-        yield "", "", None, tabla, "2/4 Escribiendo la crónica..."
+        yield "", "", None, tabla, "2/4 Escribiendo la crónica..." + aviso
 
         cronica = modelos.generar_cronica(resumen, int(max_tokens), tono)
-        yield cronica, "", None, tabla, "3/4 Traduciendo al inglés..."
+        yield cronica, "", None, tabla, "3/4 Traduciendo al inglés..." + aviso
 
         traduccion = modelos.traducir(cronica, modelo_traduccion)
-        yield cronica, traduccion, None, tabla, "4/4 Generando el cartel..."
+        yield cronica, traduccion, None, tabla, "4/4 Generando el cartel..." + aviso
 
         cartel = modelos.generar_cartel(traduccion, estilo, resumen)  # fondo IA + título, podio y totales
         logger.info("Reto terminado")
-        yield cronica, traduccion, cartel, tabla, "Listo"
+        yield cronica, traduccion, cartel, tabla, "Listo" + aviso
     except Exception as e:
         logger.exception("Error en el flujo del reto")
         yield "", "", None, vacia, f"Error: {e}"
@@ -141,7 +150,7 @@ def crear_interfaz():
                     estilo = gr.Dropdown(modelos.ESTILOS_CARTEL, value=modelos.ESTILOS_CARTEL[0], label="Estilo del cartel")
                     boton_reto = gr.Button("Generar crónica y cartel", variant="primary")
                 with gr.Column(scale=2):
-                    estado_reto = gr.Textbox(label="Estado", interactive=False)
+                    estado_reto = gr.Textbox(label="Estado", interactive=False, lines=1, max_lines=8)
                     ranking = gr.Dataframe(label="Ranking (calculado con pandas)", interactive=False)
                     cronica = gr.Textbox(label="Crónica (español)", lines=6, interactive=False)
                     traduccion = gr.Textbox(label="Traducción (inglés)", lines=6, interactive=False)

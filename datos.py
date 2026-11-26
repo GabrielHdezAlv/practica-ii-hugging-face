@@ -18,8 +18,27 @@ COLUMNAS_NUMERICAS = [
 # Margen (s/km) para decidir si una carrera fue de split negativo, positivo o regular.
 MARGEN_RITMO_S = 3
 
-# alias_YYYY-MM-DD.csv  (el alias puede llevar guiones bajos: se coge la última parte como fecha)
-PATRON_NOMBRE = re.compile(r"^(?P<alias>.+)_(?P<fecha>\d{4}-\d{2}-\d{2})$")
+# alias_YYYY-MM-DD.csv. También se aceptan variantes habituales al renombrar o descargar:
+#   gabriel_2026-11-20 (1).csv, gabriel_2026-11-20_2.csv, gabriel 2026-11-20.csv, gabriel_20-11-2026.csv
+# (el alias puede llevar guiones bajos: la fecha es la última parte que encaja)
+PATRON_NOMBRE = re.compile(
+    r"^(?P<alias>.+?)[_ \-]+(?P<fecha>\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})(?:\s*\(\d+\)|[_\-]\d{1,2})?$"
+)
+
+
+def nombre_y_fecha(ruta):
+    """'gabriel_2026-11-20 (1).csv' -> ('Gabriel', Timestamp('2026-11-20')), o None si no encaja."""
+    m = PATRON_NOMBRE.match(Path(ruta).stem.strip())
+    if not m:
+        return None
+    fecha = m["fecha"]
+    if re.match(r"\d{2}-\d{2}-\d{4}$", fecha):  # DD-MM-YYYY -> YYYY-MM-DD
+        d, mes, a = fecha.split("-")
+        fecha = f"{a}-{mes}-{d}"
+    try:
+        return m["alias"].strip(" _-").capitalize(), pd.Timestamp(fecha)
+    except ValueError:  # fecha imposible, p. ej. 2026-13-40
+        return None
 
 
 # ---------------------------------------------------------------- formato
@@ -87,24 +106,37 @@ def cargar_actividades(origen=CARPETA_DATOS):
 
     `origen` es una carpeta o una lista de rutas (por ejemplo, los ficheros que sube el usuario).
     El CSV no trae ni fecha ni nombre: salen del nombre del fichero (alias_YYYY-MM-DD.csv).
-    Los ficheros que no se pueden leer se saltan con un aviso en el log.
+    Los ficheros que no se pueden leer, o que repiten una carrera ya cargada, se saltan con un
+    aviso en el log; la lista queda en df.attrs["saltados"] = [(nombre, motivo)] para la interfaz.
     """
-    filas = []
+    filas, saltados, vistas = [], [], set()
+
+    def saltar(nombre, motivo):
+        logger.warning("%s: %s, se salta", nombre, motivo)
+        saltados.append((nombre, motivo))
+
     rutas = _listar_csv(origen)
     logger.info("Leyendo %d fichero(s) CSV", len(rutas))
     for ruta in rutas:
-        m = PATRON_NOMBRE.match(ruta.stem)
-        if not m:
-            logger.warning("%s: el nombre no sigue el formato alias_YYYY-MM-DD.csv, se salta", ruta.name)
+        nf = nombre_y_fecha(ruta)
+        if not nf:
+            saltar(ruta.name, "el nombre no es alias_AAAA-MM-DD.csv")
             continue
+        vecino, fecha = nf
         try:
             _, resumen = leer_actividad(ruta)
         except Exception as e:  # CSV roto, columnas que faltan, números mal formados...
-            logger.warning("%s: no se pudo leer (%s), se salta", ruta.name, e)
+            saltar(ruta.name, f"no se pudo leer ({e})")
             continue
+        # La misma carrera subida dos veces (p. ej. "x.csv" y "x (1).csv") no se suma dos veces
+        huella = (vecino, fecha, float(resumen["GetDistance"]), resumen["Time"])
+        if huella in vistas:
+            saltar(ruta.name, "es la misma carrera que otro fichero ya cargado")
+            continue
+        vistas.add(huella)
         filas.append({
-            "vecino": m["alias"].capitalize(),
-            "fecha": pd.Timestamp(m["fecha"]),
+            "vecino": vecino,
+            "fecha": fecha,
             "archivo": ruta.name,
             "km": float(resumen["GetDistance"]),
             "tiempo": resumen["Time"],
@@ -118,6 +150,7 @@ def cargar_actividades(origen=CARPETA_DATOS):
     if not filas:
         raise ValueError("No se ha podido leer ningún CSV válido (formato alias_YYYY-MM-DD.csv)")
     df = pd.DataFrame(filas).sort_values(["fecha", "vecino"]).reset_index(drop=True)
+    df.attrs["saltados"] = saltados
     logger.info("%d actividades de %d vecinos cargadas", len(df), df["vecino"].nunique())
     return df
 
