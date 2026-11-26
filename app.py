@@ -78,7 +78,7 @@ def flujo_reto(archivos_csv, max_tokens, tono, modelo_traduccion, estilo):
         traduccion = modelos.traducir(cronica, modelo_traduccion)
         yield cronica, traduccion, None, tabla, "4/4 Generando el cartel..."
 
-        cartel = modelos.generar_cartel(traduccion, estilo)
+        cartel = modelos.generar_cartel(traduccion, estilo, resumen)  # fondo IA + título, podio y totales
         logger.info("Reto terminado")
         yield cronica, traduccion, cartel, tabla, "Listo"
     except Exception as e:

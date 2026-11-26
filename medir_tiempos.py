@@ -56,13 +56,9 @@ FRASES_TRADUCCION = [
     "Las series me han dejado reventado, pero ha merecido la pena.",
 ]
 
-# (prompt en inglés, estilo de modelos.ESTILOS_CARTEL)
-CARTELES = [
-    ("Runners along a river at sunrise in a small Spanish village, title 'MONZALBARBA SE MUEVE'", "cartel deportivo"),
-    ("Neighbours of all ages jogging through a quiet village street in autumn", "ilustración plana"),
-    ("Older woman and young man running together in a park, friendly atmosphere", "fotografía"),
-    ("A podium with three medals and a pair of running shoes", "cómic"),
-]
+# Los 4 estilos de cartel de la interfaz: FLUX hace el fondo sin texto (cartel.prompt_fondo)
+# y cartel.componer() pone encima título, podio y totales del reto.
+ESTILOS_CARTEL = ["cartel deportivo", "ilustración plana", "fotografía", "cómic"]
 
 NOTAS = [
     "Muy bien, cada vez me cuesta menos y he bajado de 5 minutos el kilómetro.",
@@ -102,9 +98,9 @@ def entradas_generacion():
     return casos
 
 
-def _guardar_imagen(prompt, estilo, n):
+def _guardar_imagen(estilo, reto, n):
     ruta = RESULTADOS / f"cartel_{n}.png"
-    modelos.generar_cartel(prompt, estilo).save(ruta)
+    modelos.generar_cartel(None, estilo, reto).save(ruta)
     return str(ruta)
 
 
@@ -133,8 +129,10 @@ def casos(tarea):
         return f"Traducción es→en ({letra})", modelo, [
             (t, lambda n, t=t: modelos.traducir(t, clave)) for t in FRASES_TRADUCCION]
     if tarea == "imagen":
+        import cartel
+        reto = datos.resumen_reto(datos.cargar_actividades())
         return "Texto a imagen", nombres.MODELO_IMAGEN, [
-            (f"{p} [estilo: {e}]", lambda n, p=p, e=e: _guardar_imagen(p, e, n)) for p, e in CARTELES]
+            (cartel.prompt_fondo(None, e), lambda n, e=e: _guardar_imagen(e, reto, n)) for e in ESTILOS_CARTEL]
     if tarea == "sentimiento":
         return "Análisis de sentimiento", nombres.MODELO_SENTIMIENTO, [
             (nota, lambda n, nota=nota: _sentimiento(nota)) for nota in NOTAS]

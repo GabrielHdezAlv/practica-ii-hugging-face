@@ -56,17 +56,23 @@ def traducir(texto, modelo="opus"):
     return f"(EN, simulated with {modelo}) " + texto
 
 
-def generar_cartel(prompt_en, estilo="cartel deportivo"):
+def generar_cartel(prompt_en, estilo="cartel deportivo", datos_reto=None):
+    """Fondo de mentira (degradado con colinas) en lugar de FLUX; el texto se pone igual que con el real."""
     from PIL import Image, ImageDraw
 
+    import cartel
+
     _paso(f"Cartel (estilo={estilo})")
-    img = Image.new("RGB", (768, 768), "white")
+    logger.info("[SIMULACIÓN] Prompt del fondo: %s", cartel.prompt_fondo(prompt_en, estilo))
+    img = Image.new("RGB", (768, 768))
     dib = ImageDraw.Draw(img)
-    dib.rectangle([20, 20, 748, 748], outline="black", width=6)
-    dib.text((60, 60), "MONZALBARBA SE MUEVE", fill="black")
-    dib.text((60, 100), f"[simulacion - {estilo}]", fill="black")
-    dib.text((60, 140), prompt_en[:80], fill="black")
-    return img
+    for y in range(768):  # cielo de amanecer
+        t = y / 767
+        dib.line([(0, y), (768, y)], fill=(int(250 - 90 * t), int(180 + 20 * t), int(120 + 110 * t)))
+    dib.ellipse([300, 200, 470, 370], fill=(255, 230, 150))
+    dib.polygon([(0, 520), (250, 420), (520, 500), (768, 410), (768, 768), (0, 768)], fill=(70, 120, 80))
+    dib.polygon([(0, 600), (380, 540), (768, 590), (768, 768), (0, 768)], fill=(50, 95, 65))
+    return cartel.componer(img, datos_reto) if datos_reto else img
 
 
 def analizar_sentimiento(nota):

@@ -274,13 +274,19 @@ def _cargar_imagen():
     return _cargar("imagen", fabrica)
 
 
-def generar_cartel(prompt_en, estilo="cartel deportivo"):
-    """Cartel a partir del texto en inglés -> PIL.Image."""
+def generar_cartel(prompt_en, estilo="cartel deportivo", datos_reto=None):
+    """Cartel a partir del texto en inglés -> PIL.Image.
+
+    FLUX hace solo la ilustración, sin texto (los modelos de imagen escriben mal las palabras).
+    Si se pasan los datos del reto, cartel.componer() pone encima el título, el podio y los totales.
+    """
     import torch
 
+    import cartel
+
     pipe = _cargar_imagen()
-    prompt = f"{estilo}, community running challenge poster: {prompt_en}"
-    logger.info("Generando cartel (estilo=%s, %d caracteres de prompt)", estilo, len(prompt))
+    prompt = cartel.prompt_fondo(prompt_en, estilo)
+    logger.info("Generando cartel (estilo=%s): %s", estilo, prompt)
     generador = torch.Generator(device="cpu").manual_seed(42)
     with _Medida("Cartel"):
         # FLUX.2 klein está destilado: pocos pasos y sin guidance
@@ -288,7 +294,7 @@ def generar_cartel(prompt_en, estilo="cartel deportivo"):
             prompt=prompt, height=768, width=768, num_inference_steps=4, guidance_scale=1.0,
             generator=generador,
         ).images[0]
-    return imagen
+    return cartel.componer(imagen, datos_reto) if datos_reto else imagen
 
 
 # ---------------------------------------------------------------- sentimiento
