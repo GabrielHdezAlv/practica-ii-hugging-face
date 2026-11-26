@@ -90,10 +90,10 @@ def entradas_generacion():
     """-> [(descripción para la columna input, función sin argumentos)]"""
     reto = datos.resumen_reto(datos.cargar_actividades())
     casos = [
-        ("Crónica del reto con los 26 CSV de data/ (tono boletín, 200 tokens)",
-         lambda: modelos.generar_cronica(reto, max_tokens=200, tono="boletín")),
-        ("Crónica del reto con los 26 CSV de data/ (tono humor, 200 tokens)",
-         lambda: modelos.generar_cronica(reto, max_tokens=200, tono="humor")),
+        ("Crónica del reto con los 26 CSV de data/ (tono formal, 200 tokens)",
+         lambda: modelos.generar_cronica(reto, max_tokens=200, tono="formal")),
+        ("Crónica del reto con los 26 CSV de data/ (tono redes sociales, 200 tokens)",
+         lambda: modelos.generar_cronica(reto, max_tokens=200, tono="redes sociales")),
     ]
     for fichero, sentimiento in INFORMES:
         act = datos.resumen_actividad(*datos.leer_actividad(Path(datos.CARPETA_DATOS) / fichero))

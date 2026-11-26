@@ -123,7 +123,7 @@ def crear_interfaz():
                         file_count="multiple", file_types=[".csv"],
                     )
                     tokens_reto = gr.Slider(50, 400, value=200, step=10, label="Longitud máxima (tokens)")
-                    tono = gr.Radio(modelos.TONOS, value=modelos.TONOS[0], label="Tono de la crónica")
+                    tono = gr.Radio(modelos.TONOS, value="cercano", label="Tono de la crónica")
                     traductor = gr.Dropdown(
                         [("Helsinki-NLP opus-mt-es-en", "opus"), ("Tencent HY-MT1.5-1.8B", "hymt")],
                         value="opus", label="Modelo de traducción",

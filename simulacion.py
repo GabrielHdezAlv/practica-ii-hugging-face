@@ -26,7 +26,7 @@ def descargar_todo():
     logger.info("[SIMULACIÓN] Memoria liberada")
 
 
-def generar_cronica(datos_reto, max_tokens=200, tono="boletín"):
+def generar_cronica(datos_reto, max_tokens=200, tono="cercano"):
     _paso(f"Crónica (tono={tono}, max_tokens={max_tokens})")
     r = datos_reto["ranking"]
     texto = (

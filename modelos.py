@@ -26,7 +26,7 @@ VOCES_KOKORO = ["ef_dora", "em_alex", "em_santa"]  # español, lang_code="e"
 VOZ_POR_DEFECTO = VOCES_KOKORO[0]
 SAMPLE_RATE_KOKORO = 24000
 
-TONOS = ["boletín", "épico", "humor"]
+TONOS = ["formal", "cercano", "redes sociales", "motivador"]
 ESTILOS_CARTEL = ["cartel deportivo", "ilustración plana", "fotografía", "cómic"]
 
 _ETIQUETAS_SENTIMIENTO = {"POS": "positivo", "NEG": "negativo", "NEU": "neutro"}
@@ -135,13 +135,17 @@ def _generar_texto(sistema, usuario, max_tokens):
 
 
 _INSTRUCCION_TONO = {
-    "boletín": "Escribe como un boletín informativo del barrio: claro, cercano y con un toque de humor suave.",
-    "épico": "Escribe como un narrador épico de una gran competición: emocionante, pero sin pasarte.",
-    "humor": "Escribe con mucho humor y guasa canaria, sin ofender a nadie.",
+    "formal": "Escribe como una nota de prensa oficial del ayuntamiento: tono institucional, en tercera persona, "
+              "sin emojis ni exclamaciones.",
+    "cercano": "Escribe como el boletín del barrio: claro, cercano y amable, como si se lo contaras a los vecinos.",
+    "redes sociales": "Escribe una publicación para las redes sociales del ayuntamiento: muy breve, frases cortas, "
+                      "algún emoji y termina con un hashtag como #MonzalbarbaSeMueve.",
+    "motivador": "Escribe para animar a los vecinos a apuntarse y a seguir corriendo: positivo y entusiasta, "
+                 "felicita a los primeros y anima también a los que van detrás.",
 }
 
 
-def generar_cronica(datos_reto, max_tokens=200, tono="boletín"):
+def generar_cronica(datos_reto, max_tokens=200, tono="cercano"):
     """Crónica del reto a partir del dict de datos.resumen_reto(). Las cifras las calcula pandas."""
     ranking = "\n".join(
         f"{r['posicion']}. {r['vecino']}: {r['km']} km en {r['actividades']} salidas, ritmo medio {r['ritmo_medio']}/km"
@@ -154,7 +158,7 @@ def generar_cronica(datos_reto, max_tokens=200, tono="boletín"):
         "Escribes en español. Usa SOLO las cifras que te doy, no te inventes ningún número ni nombre."
     )
     usuario = (
-        f"{_INSTRUCCION_TONO.get(tono, _INSTRUCCION_TONO['boletín'])}\n"
+        f"{_INSTRUCCION_TONO.get(tono, _INSTRUCCION_TONO['cercano'])}\n"
         f"Escribe una crónica de máximo {max(60, max_tokens // 2)} palabras.\n\n"
         f"Periodo: del {datos_reto['desde']} al {datos_reto['hasta']}\n"
         f"Vecinos: {datos_reto['n_vecinos']}, actividades: {datos_reto['n_actividades']}\n"
