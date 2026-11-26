@@ -44,64 +44,63 @@ def _tabla_ranking(resumen):
 
 # ---------------------------------------------------------------- flujos
 # Son generadores: cada yield actualiza la interfaz, así se ve cada paso según termina.
-# Salidas del reto:   crónica, traducción, cartel, ranking, estado, log
-# Salidas del informe: informe, sentimiento, audio, estado, log
+# Salidas del reto:   crónica, traducción, cartel, ranking, estado
+# Salidas del informe: informe, sentimiento, audio, estado
+# Los logs van a la consola y a resultados/app.log (registro.py), no a la interfaz.
 
 def flujo_reto(archivos_csv, max_tokens, tono, modelo_traduccion, estilo):
     vacia = pd.DataFrame(columns=COLUMNAS_RANKING)
-    with registro.CapturaLog() as log:
-        try:
-            rutas = _rutas(archivos_csv)
-            if not rutas:
-                logger.info("Sin ficheros subidos: se usan los de la carpeta '%s'", datos.CARPETA_DATOS)
-                rutas = datos.CARPETA_DATOS
-            yield "", "", None, vacia, "1/4 Leyendo datos...", log.texto()
+    try:
+        rutas = _rutas(archivos_csv)
+        if not rutas:
+            logger.info("Sin ficheros subidos: se usan los de la carpeta '%s'", datos.CARPETA_DATOS)
+            rutas = datos.CARPETA_DATOS
+        yield "", "", None, vacia, "1/4 Leyendo datos..."
 
-            df = datos.cargar_actividades(rutas)
-            resumen = datos.resumen_reto(df)
-            tabla = _tabla_ranking(resumen)
-            yield "", "", None, tabla, "2/4 Escribiendo la crónica...", log.texto()
+        df = datos.cargar_actividades(rutas)
+        resumen = datos.resumen_reto(df)
+        tabla = _tabla_ranking(resumen)
+        yield "", "", None, tabla, "2/4 Escribiendo la crónica..."
 
-            cronica = modelos.generar_cronica(resumen, int(max_tokens), tono)
-            yield cronica, "", None, tabla, "3/4 Traduciendo al inglés...", log.texto()
+        cronica = modelos.generar_cronica(resumen, int(max_tokens), tono)
+        yield cronica, "", None, tabla, "3/4 Traduciendo al inglés..."
 
-            traduccion = modelos.traducir(cronica, modelo_traduccion)
-            yield cronica, traduccion, None, tabla, "4/4 Generando el cartel...", log.texto()
+        traduccion = modelos.traducir(cronica, modelo_traduccion)
+        yield cronica, traduccion, None, tabla, "4/4 Generando el cartel..."
 
-            cartel = modelos.generar_cartel(traduccion, estilo)
-            logger.info("Reto terminado")
-            yield cronica, traduccion, cartel, tabla, "Listo", log.texto()
-        except Exception as e:
-            logger.exception("Error en el flujo del reto")
-            yield "", "", None, vacia, f"Error: {e}", log.texto()
+        cartel = modelos.generar_cartel(traduccion, estilo)
+        logger.info("Reto terminado")
+        yield cronica, traduccion, cartel, tabla, "Listo"
+    except Exception as e:
+        logger.exception("Error en el flujo del reto")
+        yield "", "", None, vacia, f"Error: {e}"
 
 
 def flujo_informe(archivo_csv, nota, max_tokens, voz):
-    with registro.CapturaLog() as log:
-        try:
-            rutas = _rutas(archivo_csv)
-            if not rutas:
-                raise ValueError("Sube un CSV de COROS (alias_YYYY-MM-DD.csv)")
-            if not nota or not nota.strip():
-                raise ValueError("Escribe una nota sobre cómo te has sentido")
-            yield "", "", None, "1/4 Leyendo la carrera...", log.texto()
+    try:
+        rutas = _rutas(archivo_csv)
+        if not rutas:
+            raise ValueError("Sube un CSV de COROS (alias_YYYY-MM-DD.csv)")
+        if not nota or not nota.strip():
+            raise ValueError("Escribe una nota sobre cómo te has sentido")
+        yield "", "", None, "1/4 Leyendo la carrera..."
 
-            splits, resumen_csv = datos.leer_actividad(rutas[0])
-            actividad = datos.resumen_actividad(splits, resumen_csv)
-            yield "", "", None, "2/4 Analizando tu nota...", log.texto()
+        splits, resumen_csv = datos.leer_actividad(rutas[0])
+        actividad = datos.resumen_actividad(splits, resumen_csv)
+        yield "", "", None, "2/4 Analizando tu nota..."
 
-            etiqueta, _ = modelos.analizar_sentimiento(nota)
-            yield "", etiqueta, None, "3/4 Escribiendo el informe...", log.texto()
+        etiqueta, _ = modelos.analizar_sentimiento(nota)
+        yield "", etiqueta, None, "3/4 Escribiendo el informe..."
 
-            informe = modelos.generar_informe(actividad, etiqueta, int(max_tokens))
-            yield informe, etiqueta, None, "4/4 Generando el audio...", log.texto()
+        informe = modelos.generar_informe(actividad, etiqueta, int(max_tokens))
+        yield informe, etiqueta, None, "4/4 Generando el audio..."
 
-            audio = modelos.texto_a_voz(informe, voz)
-            logger.info("Informe terminado")
-            yield informe, etiqueta, audio, "Listo", log.texto()
-        except Exception as e:
-            logger.exception("Error en el flujo del informe")
-            yield "", "", None, f"Error: {e}", log.texto()
+        audio = modelos.texto_a_voz(informe, voz)
+        logger.info("Informe terminado")
+        yield informe, etiqueta, audio, "Listo"
+    except Exception as e:
+        logger.exception("Error en el flujo del informe")
+        yield "", "", None, f"Error: {e}"
 
 
 def liberar_memoria():
@@ -137,11 +136,10 @@ def crear_interfaz():
                     cronica = gr.Textbox(label="Crónica (español)", lines=6, interactive=False)
                     traduccion = gr.Textbox(label="Traducción (inglés)", lines=6, interactive=False)
                     cartel = gr.Image(label="Cartel", interactive=False)
-            log_reto = gr.Textbox(label="Logs", lines=10, max_lines=10, interactive=False)
             boton_reto.click(
                 flujo_reto,
                 inputs=[archivos, tokens_reto, tono, traductor, estilo],
-                outputs=[cronica, traduccion, cartel, ranking, estado_reto, log_reto],
+                outputs=[cronica, traduccion, cartel, ranking, estado_reto],
             )
 
         with gr.Tab("Informe de una carrera"):
@@ -157,11 +155,10 @@ def crear_interfaz():
                     sentimiento = gr.Textbox(label="Sentimiento de tu nota", interactive=False)
                     informe = gr.Textbox(label="Informe", lines=6, interactive=False)
                     audio = gr.Audio(label="Informe en audio", interactive=False)
-            log_inf = gr.Textbox(label="Logs", lines=10, max_lines=10, interactive=False)
             boton_inf.click(
                 flujo_informe,
                 inputs=[archivo, nota, tokens_inf, voz],
-                outputs=[informe, sentimiento, audio, estado_inf, log_inf],
+                outputs=[informe, sentimiento, audio, estado_inf],
             )
 
         with gr.Row():
