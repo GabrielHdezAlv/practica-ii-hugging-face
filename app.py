@@ -9,6 +9,7 @@ Sin modelos (para probar la interfaz):   MODO_SIMULACION=1 python app.py
 
 import logging
 import os
+from pathlib import Path
 
 import gradio as gr
 import pandas as pd
@@ -37,6 +38,18 @@ def _rutas(archivos):
     return [getattr(a, "name", a) for a in archivos]
 
 
+def _rutas_reto(archivos):
+    """CSV de data/ + los que sube el usuario, para que el ranking incluya a todos los vecinos.
+
+    Si un fichero subido se llama igual que uno de data/, cuenta el subido (no se duplica la carrera).
+    """
+    subidos = [Path(r) for r in _rutas(archivos)]
+    nombres_subidos = {r.name for r in subidos}
+    base = [r for r in sorted(Path(datos.CARPETA_DATOS).glob("*.csv")) if r.name not in nombres_subidos]
+    logger.info("Ranking con %d CSV de '%s' + %d subido(s)", len(base), datos.CARPETA_DATOS, len(subidos))
+    return base + subidos
+
+
 def _tabla_ranking(resumen):
     filas = [[r["posicion"], r["vecino"], r["km"], r["actividades"], r["ritmo_medio"]] for r in resumen["ranking"]]
     return pd.DataFrame(filas, columns=COLUMNAS_RANKING)
@@ -51,10 +64,7 @@ def _tabla_ranking(resumen):
 def flujo_reto(archivos_csv, max_tokens, tono, modelo_traduccion, estilo):
     vacia = pd.DataFrame(columns=COLUMNAS_RANKING)
     try:
-        rutas = _rutas(archivos_csv)
-        if not rutas:
-            logger.info("Sin ficheros subidos: se usan los de la carpeta '%s'", datos.CARPETA_DATOS)
-            rutas = datos.CARPETA_DATOS
+        rutas = _rutas_reto(archivos_csv)
         yield "", "", None, vacia, "1/4 Leyendo datos..."
 
         df = datos.cargar_actividades(rutas)
@@ -119,7 +129,7 @@ def crear_interfaz():
             with gr.Row():
                 with gr.Column(scale=1):
                     archivos = gr.File(
-                        label="CSV de COROS (alias_YYYY-MM-DD.csv). Vacío = carpeta data/",
+                        label="Añade tus CSV de COROS (alias_YYYY-MM-DD.csv): se suman a los de los vecinos de data/",
                         file_count="multiple", file_types=[".csv"],
                     )
                     tokens_reto = gr.Slider(50, 400, value=200, step=10, label="Longitud máxima (tokens)")
