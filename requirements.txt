@@ -2,8 +2,8 @@
 # torch: instalar ANTES, con CUDA 12.8+ (RTX serie 50):
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 torch
-torchvision  # processors de Qwen3.5 / TranslateGemma
-transformers>=5.2  # Qwen3.5 y TranslateGemma
+torchvision  # processor de Qwen3.5
+transformers>=5.2  # Qwen3.5
 diffusers @ git+https://github.com/huggingface/diffusers.git  # Flux2KleinPipeline; requiere git
 accelerate
 huggingface_hub

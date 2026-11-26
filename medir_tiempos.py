@@ -2,7 +2,7 @@
 Columnas: input, tarea, modelo, resultado, tiempo_s
 """
 
-# Mismas frases para opus y translategemma
+# Mismas frases para opus y hymt
 ENTRADAS = {
     "generacion": [],
     "traduccion": [],

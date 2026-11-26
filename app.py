@@ -17,7 +17,7 @@ def flujo_informe(archivo_csv, nota, max_tokens, voz):
 
 # TODO: gr.Blocks con dos tabs + controles:
 #   slider tokens, radio tono, estilo cartel
-#   dropdown traductor: "opus" | "translategemma"
+#   dropdown traductor: "opus" | "hymt"
 #   dropdown "Voz del audio": modelos.VOCES_KOKORO
 # reto -> gr.File(file_count="multiple"), informe -> gr.File de un solo csv
 

@@ -5,7 +5,7 @@
 
 MODELO_TEXTO = "Qwen/Qwen3.5-4B"  # alt: HuggingFaceTB/SmolLM3-3B
 MODELO_TRAD_OPUS = "Helsinki-NLP/opus-mt-es-en"
-MODELO_TRAD_GEMMA = "google/translategemma-4b-it"  # gated: licencia Gemma + HF token
+MODELO_TRAD_HYMT = "tencent/HY-MT1.5-1.8B"
 MODELO_IMAGEN = "black-forest-labs/FLUX.2-klein-4B"  # alt: stabilityai/sd-turbo
 MODELO_SENTIMIENTO = "pysentimiento/robertuito-sentiment-analysis"
 MODELO_VOZ = "hexgrad/Kokoro-82M"  # alt: ResembleAI/chatterbox
@@ -25,10 +25,11 @@ def generar_informe(datos_actividad, sentimiento, max_tokens=150):
     raise NotImplementedError
 
 
-# modelo: "opus" | "translategemma"
+# modelo: "opus" | "hymt"
 def traducir(texto, modelo="opus"):
     # TODO: opus -> MarianMTModel/MarianTokenizer (no hay pipeline "translation" en transformers v5)
-    # TODO: translategemma -> chat template con source_lang_code="es", target_lang_code="en"
+    # TODO: hymt -> AutoModelForCausalLM + AutoTokenizer con chat template (sin system prompt), es->en:
+    #   "Translate the following segment into English, without additional explanation.\n\n{texto}"
     raise NotImplementedError
 
 

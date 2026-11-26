@@ -16,7 +16,7 @@ Autores: Gabriel Hernández Álvarez y Diego De La Rosa Suárez (@diegorosasuare
 | Tarea                   | Modelo                                        | Alternativa                                     |
 | ----------------------- | --------------------------------------------- | ----------------------------------------------- |
 | Generación de texto     | `Qwen/Qwen3.5-4B` (solo texto, sin thinking)  | `HuggingFaceTB/SmolLM3-3B`                      |
-| Traducción es→en        | `Helsinki-NLP/opus-mt-es-en`                  | `google/translategemma-4b-it` (comparativa)     |
+| Traducción es→en        | `Helsinki-NLP/opus-mt-es-en`                  | `tencent/HY-MT1.5-1.8B` (comparativa)           |
 | Texto a imagen          | `black-forest-labs/FLUX.2-klein-4B`           | `stabilityai/sd-turbo` (ligera)                 |
 | Análisis de sentimiento | `pysentimiento/robertuito-sentiment-analysis` | `cardiffnlp/twitter-xlm-roberta-base-sentiment` |
 | Texto a voz             | `hexgrad/Kokoro-82M` (voces en español)       | `ResembleAI/chatterbox`                         |
@@ -38,14 +38,22 @@ resultados/         # Audios, imágenes y CSV de tiempos generados
 
 Requisitos: Python 3.11 o 3.12, git y driver NVIDIA actualizado.
 
-TranslateGemma es un modelo gated: aceptar antes la licencia Gemma en [su página](https://huggingface.co/google/translategemma-4b-it) y crear un token de HF.
-
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
-hf auth login                    # sustituye a huggingface-cli login
 python -c "import torch; print(torch.cuda.is_available())"   # debe imprimir True
 python app.py
+```
+
+Opcional, descargar antes todos los modelos:
+
+```bash
+hf download Qwen/Qwen3.5-4B
+hf download tencent/HY-MT1.5-1.8B
+hf download Helsinki-NLP/opus-mt-es-en
+hf download black-forest-labs/FLUX.2-klein-4B --exclude "flux-2-klein-4b.safetensors"
+hf download pysentimiento/robertuito-sentiment-analysis
+hf download hexgrad/Kokoro-82M
 ```
