@@ -1,9 +1,16 @@
-gradio
-pandas
+# Python 3.11 o 3.12 (transformers 5.x pide >=3.11; kokoro, <3.13)
+# torch: instalar ANTES, con CUDA 12.8+ (RTX serie 50):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 torch
-transformers>=4.53,<5  # v5 elimina el pipeline "translation"; SmolLM3 pide >=4.53
+torchvision  # processors de Qwen3.5 / TranslateGemma
+transformers>=5.2  # Qwen3.5 y TranslateGemma
+diffusers @ git+https://github.com/huggingface/diffusers.git  # Flux2KleinPipeline; requiere git
+accelerate
+huggingface_hub
 sentencepiece
 sacremoses
-accelerate
-diffusers
+kokoro>=0.9.4
+misaki[en]  # trae espeakng-loader (G2P en español); si falla, instalar espeak-ng en el sistema
 soundfile
+gradio
+pandas
