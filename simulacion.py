@@ -39,14 +39,34 @@ def generar_cronica(datos_reto, max_tokens=200, tono="cercano"):
     return texto
 
 
-def generar_informe(datos_actividad, sentimiento, max_tokens=150):
-    _paso(f"Informe (sentimiento={sentimiento}, max_tokens={max_tokens})")
+# (palabras de la nota, recomendación de mentira) -> la primera que encaje. El real lo decide Qwen.
+_RECOMENDACIONES = [
+    (("rodilla", "dolor", "duele", "dolía", "molest", "lesi", "tobillo", "gemelo"),
+     "Para unos días y no fuerces. Si el dolor sigue, consulta a un fisioterapeuta antes de volver a correr."),
+    (("ahog", "pulso", "pulsaciones", "asfix", "no podía respirar"),
+     "Empieza más lento: los primeros 2 km a un ritmo en el que puedas hablar, y vigila que el pulso no se dispare."),
+    (("bajar", "objetivo", "más rápido", "mejorar", "marca", "ritmo de"),
+     "Mete una sesión de series a la semana (por ejemplo 6 x 400 m) y deja el resto de días suaves."),
+    (("cansad", "agotad", "reventad", "sin fuerzas", "fatal"),
+     "Mañana descanso o rodaje muy suave. Duerme bien e hidrátate antes de la próxima salida."),
+    (("bien", "genial", "contento", "fácil", "cuesta menos", "volando"),
+     "Vas por buen camino: añade 1 km a tu salida larga de la semana que viene, sin subir el ritmo."),
+]
+
+
+def generar_informe(datos_actividad, sentimiento, max_tokens=150, nota=""):
+    _paso(f"Informe y recomendación (sentimiento={sentimiento}, max_tokens={max_tokens})")
     d = datos_actividad
-    return (
+    informe = (
         f"Has corrido {d['km']} km en {d['tiempo']} a {d['ritmo_medio']}/km. Fue {d['tipo_ritmo']}. "
-        f"Tu pulso medio fue {d['fc_media']} ppm. Te has sentido {sentimiento}: "
-        f"descansa bien y mañana hazlo suave."
+        f"Tu pulso medio fue {d['fc_media']} ppm y te has sentido {sentimiento}."
     )
+    texto = (nota or "").lower()
+    recomendacion = next(
+        (rec for palabras, rec in _RECOMENDACIONES if any(p in texto for p in palabras)),
+        "Sigue así: mantén 2 o 3 salidas suaves por semana y escucha a tu cuerpo.",
+    )
+    return informe, recomendacion
 
 
 def traducir(texto, modelo="opus"):
@@ -77,8 +97,11 @@ def generar_cartel(prompt_en, estilo="cartel deportivo", datos_reto=None):
 
 def analizar_sentimiento(nota):
     _paso("Sentimiento")
-    malo = any(p in nota.lower() for p in ("mal", "dolor", "fatal", "cansad", "horrible", "lesi"))
-    bueno = any(p in nota.lower() for p in ("bien", "genial", "feliz", "contento", "guay", "increíble"))
+    import re
+
+    # \b al principio: "mal" no debe encajar dentro de "normal"
+    malo = re.search(r"\b(mal|dol|duele|fatal|cansad|reventad|ahog|horrible|lesi)", nota.lower())
+    bueno = re.search(r"\b(bien|genial|feliz|contento|guay|increíble|volando)", nota.lower())
     etiqueta = "negativo" if malo else "positivo" if bueno else "neutro"
     probs = {"positivo": 0.1, "negativo": 0.1, "neutro": 0.1}
     probs[etiqueta] = 0.8

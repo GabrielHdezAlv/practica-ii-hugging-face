@@ -75,11 +75,17 @@ TEXTOS_VOZ = [
     "Enhorabuena, Marta: lideras el reto Monzalbarba se mueve con 44,1 kilómetros.",
 ]
 
-# Carreras de data/ para los informes: (fichero, sentimiento de la nota)
+# Carreras de data/ para los informes: (fichero, nota del corredor, sentimiento de la nota).
+# La recomendación debe responder a la nota (objetivo de ritmo en una, dolor y ahogo en la otra).
 INFORMES = [
-    ("pedro_2026-11-03.csv", "positivo"),
-    ("nerea_2026-11-22.csv", "negativo"),
+    ("pedro_2026-11-03.csv", "Muy bien, cada vez me cuesta menos. Quiero bajar de 6 min/km", "positivo"),
+    ("nerea_2026-11-22.csv", "Me ahogaba desde el principio y me dolía la rodilla al final", "negativo"),
 ]
+
+
+def _informe(act, nota, sentimiento):
+    informe, recomendacion = modelos.generar_informe(act, sentimiento, max_tokens=150, nota=nota)
+    return f"INFORME: {informe} | RECOMENDACIÓN: {recomendacion}"
 
 
 def entradas_generacion():
@@ -91,10 +97,10 @@ def entradas_generacion():
         ("Crónica del reto con todos los CSV de data/ (tono redes sociales, 200 tokens)",
          lambda: modelos.generar_cronica(reto, max_tokens=200, tono="redes sociales")),
     ]
-    for fichero, sentimiento in INFORMES:
+    for fichero, nota, sentimiento in INFORMES:
         act = datos.resumen_actividad(*datos.leer_actividad(Path(datos.CARPETA_DATOS) / fichero))
-        casos.append((f"Informe de {fichero} (sentimiento {sentimiento}, 150 tokens)",
-                      lambda act=act, s=sentimiento: modelos.generar_informe(act, s, max_tokens=150)))
+        casos.append((f"Informe + recomendación de {fichero}. Nota ({sentimiento}): \"{nota}\"",
+                      lambda act=act, n=nota, s=sentimiento: _informe(act, n, s)))
     return casos
 
 

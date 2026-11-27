@@ -173,17 +173,42 @@ def generar_cronica(datos_reto, max_tokens=200, tono="cercano"):
         return _generar_texto(sistema, usuario, max_tokens)
 
 
-def generar_informe(datos_actividad, sentimiento, max_tokens=150):
-    """Informe de una carrera a partir de datos.resumen_actividad() y el sentimiento de la nota."""
+_TONO_SENTIMIENTO = {
+    "positivo": "Está contento: felicítale y anímale a seguir progresando sin pasarse.",
+    "negativo": "Lo ha pasado mal: sé comprensivo y prudente, prioriza su salud y la recuperación.",
+    "neutro": "Ha sido una salida normal: tono tranquilo y práctico.",
+}
+
+
+def separar_informe(texto):
+    """'INFORME: ... RECOMENDACIÓN: ...' -> (informe, recomendación). Tolera mayúsculas, tildes y **negritas**."""
+    limpio = texto.replace("*", "").strip()
+    partes = re.split(r"(?im)^\s*recomendaci[oó]n\s*:\s*", limpio, maxsplit=1)
+    informe = re.sub(r"(?i)^\s*informe\s*:\s*", "", partes[0]).strip()
+    recomendacion = partes[1].strip() if len(partes) > 1 else ""
+    return informe, recomendacion
+
+
+def generar_informe(datos_actividad, sentimiento, max_tokens=150, nota=""):
+    """Informe de una carrera + recomendación que responde a lo que ha escrito el corredor.
+
+    Usa datos.resumen_actividad() (cifras de pandas), la nota del corredor y su sentimiento.
+    Una sola llamada a Qwen que devuelve las dos partes -> (informe, recomendación).
+    """
     d = datos_actividad
     splits = "; ".join(f"km {s['km']}: {s['ritmo']}/km, {s['fc']} ppm" for s in d["splits"])
     sistema = (
         "Eres un entrenador de running amable. Escribes en español, en segunda persona, "
-        "con frases cortas. Usa SOLO las cifras que te doy, no te inventes ninguna."
+        "con frases cortas. Usa SOLO las cifras que te doy, no te inventes ninguna. "
+        "No eres médico: si el corredor menciona dolor o molestias, recomienda parar y consultar a un profesional."
     )
     usuario = (
-        f"Escribe un informe breve (máximo {max(40, max_tokens // 2)} palabras) de esta carrera "
-        f"con un consejo final. El corredor se ha sentido: {sentimiento}.\n\n"
+        f"El corredor ha escrito esta nota sobre la carrera: \"{(nota or '').strip()}\"\n"
+        f"Sentimiento de la nota: {sentimiento}. {_TONO_SENTIMIENTO.get(sentimiento, '')}\n\n"
+        f"Responde EXACTAMENTE con este formato, sin nada más:\n"
+        f"INFORME: resumen de la carrera en máximo {max(40, max_tokens // 2)} palabras.\n"
+        f"RECOMENDACIÓN: un consejo concreto (máximo 50 palabras) que responda a lo que dice la nota "
+        f"(un dolor, el cansancio, un objetivo de ritmo o distancia...) y a los datos de la carrera.\n\n"
         f"Distancia: {d['km']} km en {d['tiempo']} (ritmo medio {d['ritmo_medio']}/km, mejor {d['mejor_ritmo']}/km)\n"
         f"Pulsaciones: media {d['fc_media']}, máxima {d['fc_max']}\n"
         f"Desnivel: +{d['desnivel_pos']} m / -{d['desnivel_neg']} m, cadencia {d['cadencia_media']}, {d['temperatura']} °C\n"
@@ -191,9 +216,13 @@ def generar_informe(datos_actividad, sentimiento, max_tokens=150):
         f"Km más rápido: {d['km_mas_rapido']}, km más lento: {d['km_mas_lento']}\n"
         f"Parciales: {splits}"
     )
-    logger.info("Generando informe (sentimiento=%s, max_tokens=%d)", sentimiento, max_tokens)
+    logger.info("Generando informe y recomendación (sentimiento=%s, max_tokens=%d)", sentimiento, max_tokens)
     with _Medida("Informe"):
-        return _generar_texto(sistema, usuario, max_tokens)
+        texto = _generar_texto(sistema, usuario, max_tokens + 100)  # +100: margen para la recomendación
+    informe, recomendacion = separar_informe(texto)
+    if not recomendacion:
+        logger.warning("El modelo no ha separado la recomendación; se muestra todo como informe")
+    return informe, recomendacion
 
 
 # ---------------------------------------------------------------- traducción

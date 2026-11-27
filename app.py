@@ -66,7 +66,7 @@ def _tabla_ranking(resumen):
 # ---------------------------------------------------------------- flujos
 # Son generadores: cada yield actualiza la interfaz, así se ve cada paso según termina.
 # Salidas del reto:   crónica, traducción, cartel, ranking, estado
-# Salidas del informe: informe, sentimiento, audio, estado
+# Salidas del informe: informe, recomendación, sentimiento, audio, estado
 # Los logs van a la consola y a resultados/app.log (registro.py), no a la interfaz.
 
 def flujo_reto(archivos_csv, max_tokens, tono, modelo_traduccion, estilo):
@@ -102,24 +102,26 @@ def flujo_informe(archivo_csv, nota, max_tokens, voz):
             raise ValueError("Sube un CSV de COROS (alias_YYYY-MM-DD.csv)")
         if not nota or not nota.strip():
             raise ValueError("Escribe una nota sobre cómo te has sentido")
-        yield "", "", None, "1/4 Leyendo la carrera..."
+        yield "", "", "", None, "1/4 Leyendo la carrera..."
 
         splits, resumen_csv = datos.leer_actividad(rutas[0])
         actividad = datos.resumen_actividad(splits, resumen_csv)
-        yield "", "", None, "2/4 Analizando tu nota..."
+        yield "", "", "", None, "2/4 Analizando tu nota..."
 
         etiqueta, _ = modelos.analizar_sentimiento(nota)
-        yield "", etiqueta, None, "3/4 Escribiendo el informe..."
+        yield "", "", etiqueta, None, "3/4 Escribiendo el informe y la recomendación..."
 
-        informe = modelos.generar_informe(actividad, etiqueta, int(max_tokens))
-        yield informe, etiqueta, None, "4/4 Generando el audio..."
+        # La nota entera va al modelo: la recomendación responde a lo que ha escrito el corredor
+        informe, recomendacion = modelos.generar_informe(actividad, etiqueta, int(max_tokens), nota=nota)
+        yield informe, recomendacion, etiqueta, None, "4/4 Generando el audio..."
 
-        audio = modelos.texto_a_voz(informe, voz)
+        texto_audio = f"{informe} Mi recomendación: {recomendacion}" if recomendacion else informe
+        audio = modelos.texto_a_voz(texto_audio, voz)
         logger.info("Informe terminado")
-        yield informe, etiqueta, audio, "Listo"
+        yield informe, recomendacion, etiqueta, audio, "Listo"
     except Exception as e:
         logger.exception("Error en el flujo del informe")
-        yield "", "", None, f"Error: {e}"
+        yield "", "", "", None, f"Error: {e}"
 
 
 def liberar_memoria():
@@ -165,19 +167,23 @@ def crear_interfaz():
             with gr.Row():
                 with gr.Column(scale=1):
                     archivo = gr.File(label="CSV de una carrera", file_count="single", file_types=[".csv"])
-                    nota = gr.Textbox(label="¿Cómo te has sentido?", lines=3, placeholder="Hoy salí con ganas pero acabé cansado...")
+                    nota = gr.Textbox(
+                        label="¿Cómo te has sentido? (la recomendación se basa en lo que escribas)", lines=3,
+                        placeholder="Ej.: me dolía la rodilla desde el km 3 / quiero bajar de 6 min/km / acabé reventado...",
+                    )
                     tokens_inf = gr.Slider(50, 300, value=150, step=10, label="Longitud máxima (tokens)")
                     voz = gr.Dropdown(modelos.VOCES_KOKORO, value=modelos.VOZ_POR_DEFECTO, label="Voz del audio")
                     boton_inf = gr.Button("Generar informe", variant="primary")
                 with gr.Column(scale=2):
                     estado_inf = gr.Textbox(label="Estado", interactive=False)
                     sentimiento = gr.Textbox(label="Sentimiento de tu nota", interactive=False)
-                    informe = gr.Textbox(label="Informe", lines=6, interactive=False)
-                    audio = gr.Audio(label="Informe en audio", interactive=False)
+                    informe = gr.Textbox(label="Informe", lines=5, interactive=False)
+                    recomendacion = gr.Textbox(label="Recomendación para ti", lines=3, interactive=False)
+                    audio = gr.Audio(label="Informe y recomendación en audio", interactive=False)
             boton_inf.click(
                 flujo_informe,
                 inputs=[archivo, nota, tokens_inf, voz],
-                outputs=[informe, sentimiento, audio, estado_inf],
+                outputs=[informe, recomendacion, sentimiento, audio, estado_inf],
             )
 
         with gr.Row():
