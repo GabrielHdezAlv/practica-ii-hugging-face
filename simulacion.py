@@ -39,34 +39,18 @@ def generar_cronica(datos_reto, max_tokens=200, tono="cercano"):
     return texto
 
 
-# (palabras de la nota, recomendación de mentira) -> la primera que encaje. El real lo decide Qwen.
-_RECOMENDACIONES = [
-    (("rodilla", "dolor", "duele", "dolía", "molest", "lesi", "tobillo", "gemelo"),
-     "Para unos días y no fuerces. Si el dolor sigue, consulta a un fisioterapeuta antes de volver a correr."),
-    (("ahog", "pulso", "pulsaciones", "asfix", "no podía respirar"),
-     "Empieza más lento: los primeros 2 km a un ritmo en el que puedas hablar, y vigila que el pulso no se dispare."),
-    (("bajar", "objetivo", "más rápido", "mejorar", "marca", "ritmo de"),
-     "Mete una sesión de series a la semana (por ejemplo 6 x 400 m) y deja el resto de días suaves."),
-    (("cansad", "agotad", "reventad", "sin fuerzas", "fatal"),
-     "Mañana descanso o rodaje muy suave. Duerme bien e hidrátate antes de la próxima salida."),
-    (("bien", "genial", "contento", "fácil", "cuesta menos", "volando"),
-     "Vas por buen camino: añade 1 km a tu salida larga de la semana que viene, sin subir el ritmo."),
-]
-
-
 def generar_informe(datos_actividad, sentimiento, max_tokens=150, nota=""):
-    _paso(f"Informe y recomendación (sentimiento={sentimiento}, max_tokens={max_tokens})")
+    """Sin Qwen: informe de plantilla y, como recomendación, la misma pauta que recibiría el modelo real."""
+    from modelos import pauta_recomendacion
+
+    tema, pauta = pauta_recomendacion(nota)
+    _paso(f"Informe y recomendación (sentimiento={sentimiento}, tema={tema}, max_tokens={max_tokens})")
     d = datos_actividad
     informe = (
         f"Has corrido {d['km']} km en {d['tiempo']} a {d['ritmo_medio']}/km. Fue {d['tipo_ritmo']}. "
         f"Tu pulso medio fue {d['fc_media']} ppm y te has sentido {sentimiento}."
     )
-    texto = (nota or "").lower()
-    recomendacion = next(
-        (rec for palabras, rec in _RECOMENDACIONES if any(p in texto for p in palabras)),
-        "Sigue así: mantén 2 o 3 salidas suaves por semana y escucha a tu cuerpo.",
-    )
-    return informe, recomendacion
+    return informe, pauta
 
 
 def traducir(texto, modelo="opus"):

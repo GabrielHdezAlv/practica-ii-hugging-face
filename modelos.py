@@ -107,7 +107,7 @@ def _cargar_texto():
     return _cargar("texto", fabrica)
 
 
-def _generar_texto(sistema, usuario, max_tokens):
+def _generar_texto(sistema, usuario, max_tokens, limpiar=True):
     import torch
 
     tok, modelo = _cargar_texto()
@@ -125,13 +125,41 @@ def _generar_texto(sistema, usuario, max_tokens):
     entrada = tok(prompt, return_tensors="pt").to(modelo.device)
     with torch.no_grad():
         salida = modelo.generate(
-            **entrada, max_new_tokens=max_tokens, do_sample=True, temperature=0.7, top_p=0.8, top_k=20
+            **entrada, max_new_tokens=max_tokens, do_sample=True, temperature=0.7, top_p=0.8, top_k=20,
+            # Sin esto, un modelo de 4B puede entrar en bucle ("para que no te duela más, para que no...")
+            repetition_penalty=1.15, no_repeat_ngram_size=4,
         )
     nuevos = salida[0][entrada["input_ids"].shape[1]:]
     texto = tok.decode(nuevos, skip_special_tokens=True)
     texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL).strip()  # por si acaso
     logger.info("Texto generado: %d tokens nuevos", len(nuevos))
-    return texto
+    return quitar_repeticiones(texto) if limpiar else texto
+
+
+def quitar_repeticiones(texto):
+    """Corta el texto donde empieza a repetirse y lo deja terminado en una frase completa.
+
+    'Para la rodilla, para que no te duela más, para que no te duela más, ...' -> 'Para la rodilla, para que no te duela más.'
+    """
+    from difflib import SequenceMatcher
+
+    trozos = re.split(r"(?<=[,.;:!?])\s+", texto.strip())
+    vistos, salida = [], []
+    for trozo in trozos:
+        clave = re.sub(r"[^\wáéíóúüñ]+", " ", trozo.lower()).strip()
+        # también casi iguales: "para que no te duela más" / "para que no te dolo más"
+        if len(clave) > 12 and any(SequenceMatcher(None, clave, v).ratio() > 0.8 for v in vistos):
+            logger.warning("Repetición detectada en el texto generado: se corta")
+            break
+        vistos.append(clave)
+        salida.append(trozo)
+    # El último trozo puede estar a medias ("para que no te d") si max_new_tokens cortó la frase: se quita
+    if len(salida) > 1 and not re.search(r"[,.;:!?]$", salida[-1]):
+        salida.pop()
+    limpio = " ".join(salida).strip().rstrip(",;: ")
+    if limpio and not re.search(r"[.!?]$", limpio):
+        limpio += "."
+    return limpio
 
 
 _INSTRUCCION_TONO = {
@@ -180,10 +208,36 @@ _TONO_SENTIMIENTO = {
 }
 
 
+# Pautas de entrenador según lo que cuenta la nota: (raíces de palabras, pauta). Se usa la primera que encaje.
+# Qwen la recibe en el prompt y la adapta con los datos de la carrera; si el modelo falla, se muestra tal cual.
+PAUTAS_RECOMENDACION = [
+    ("dolor", r"\b(dol|duel|molest|lesi|rodilla|tobillo|gemelo|cadera|espalda)",
+     "Para dos o tres días y no fuerces la zona. Si el dolor sigue, consulta a un fisioterapeuta antes de volver a correr."),
+    ("ahogo", r"\b(ahog|asfix|respir|pulso|pulsaciones|corazón)",
+     "Empieza más lento: los primeros 2 km a un ritmo en el que puedas hablar, y vigila que el pulso no se dispare al final."),
+    ("objetivo", r"\b(bajar|objetivo|rápid|mejorar|marca|sub ?\d|carrera de|preparar)",
+     "Mete una sesión de series a la semana, por ejemplo 6 x 400 m, y deja el resto de salidas suaves."),
+    ("cansancio", r"\b(cansad|agotad|reventad|sin fuerzas|fatal|muert|pesad)",
+     "Mañana descanso o rodaje muy suave. Duerme bien e hidrátate antes de la próxima salida."),
+    ("bien", r"\b(bien|genial|content|fácil|cuesta menos|volando|feliz|guay)",
+     "Vas por buen camino: añade 1 km a tu salida larga de la semana que viene, sin subir el ritmo."),
+]
+PAUTA_POR_DEFECTO = "Sigue así: mantén 2 o 3 salidas suaves por semana y escucha a tu cuerpo."
+
+
+def pauta_recomendacion(nota):
+    """Nota del corredor -> (tema, pauta de entrenador)."""
+    texto = (nota or "").lower()
+    for tema, patron, pauta in PAUTAS_RECOMENDACION:
+        if re.search(patron, texto):
+            return tema, pauta
+    return "general", PAUTA_POR_DEFECTO
+
+
 def separar_informe(texto):
     """'INFORME: ... RECOMENDACIÓN: ...' -> (informe, recomendación). Tolera mayúsculas, tildes y **negritas**."""
     limpio = texto.replace("*", "").strip()
-    partes = re.split(r"(?im)^\s*recomendaci[oó]n\s*:\s*", limpio, maxsplit=1)
+    partes = re.split(r"(?i)\brecomendaci[oó]n\s*:\s*", limpio, maxsplit=1)
     informe = re.sub(r"(?i)^\s*informe\s*:\s*", "", partes[0]).strip()
     recomendacion = partes[1].strip() if len(partes) > 1 else ""
     return informe, recomendacion
@@ -202,13 +256,16 @@ def generar_informe(datos_actividad, sentimiento, max_tokens=150, nota=""):
         "con frases cortas. Usa SOLO las cifras que te doy, no te inventes ninguna. "
         "No eres médico: si el corredor menciona dolor o molestias, recomienda parar y consultar a un profesional."
     )
+    tema, pauta = pauta_recomendacion(nota)
     usuario = (
         f"El corredor ha escrito esta nota sobre la carrera: \"{(nota or '').strip()}\"\n"
-        f"Sentimiento de la nota: {sentimiento}. {_TONO_SENTIMIENTO.get(sentimiento, '')}\n\n"
+        f"Sentimiento de la nota: {sentimiento}. {_TONO_SENTIMIENTO.get(sentimiento, '')}\n"
+        f"Pauta de entrenador para este caso ({tema}): {pauta}\n\n"
         f"Responde EXACTAMENTE con este formato, sin nada más:\n"
         f"INFORME: resumen de la carrera en máximo {max(40, max_tokens // 2)} palabras.\n"
-        f"RECOMENDACIÓN: un consejo concreto (máximo 50 palabras) que responda a lo que dice la nota "
-        f"(un dolor, el cansancio, un objetivo de ritmo o distancia...) y a los datos de la carrera.\n\n"
+        f"RECOMENDACIÓN: dos o tres frases cortas dirigidas al corredor. Basa el consejo en la pauta, "
+        f"menciona lo que ha contado en su nota y, si viene al caso, una cifra de la carrera. "
+        f"No repitas frases.\n\n"
         f"Distancia: {d['km']} km en {d['tiempo']} (ritmo medio {d['ritmo_medio']}/km, mejor {d['mejor_ritmo']}/km)\n"
         f"Pulsaciones: media {d['fc_media']}, máxima {d['fc_max']}\n"
         f"Desnivel: +{d['desnivel_pos']} m / -{d['desnivel_neg']} m, cadencia {d['cadencia_media']}, {d['temperatura']} °C\n"
@@ -216,13 +273,27 @@ def generar_informe(datos_actividad, sentimiento, max_tokens=150, nota=""):
         f"Km más rápido: {d['km_mas_rapido']}, km más lento: {d['km_mas_lento']}\n"
         f"Parciales: {splits}"
     )
-    logger.info("Generando informe y recomendación (sentimiento=%s, max_tokens=%d)", sentimiento, max_tokens)
+    logger.info("Generando informe y recomendación (sentimiento=%s, tema=%s, max_tokens=%d)",
+                sentimiento, tema, max_tokens)
     with _Medida("Informe"):
-        texto = _generar_texto(sistema, usuario, max_tokens + 100)  # +100: margen para la recomendación
+        texto = _generar_texto(sistema, usuario, max_tokens + 100, limpiar=False)  # +100: margen para la recomendación
     informe, recomendacion = separar_informe(texto)
-    if not recomendacion:
-        logger.warning("El modelo no ha separado la recomendación; se muestra todo como informe")
+    informe = quitar_repeticiones(informe)
+    # Si el modelo ha entrado en bucle, lo que quede tras limpiar no suele aconsejar nada: se usa la pauta
+    recomendacion = quitar_repeticiones(recomendacion) if recomendacion_valida(recomendacion) else ""
+    if not recomendacion_valida(recomendacion):  # vacía, cortada, sin formato o en bucle: mejor la pauta
+        logger.warning("Recomendación del modelo no válida (%r): se usa la pauta '%s'", recomendacion, tema)
+        recomendacion = pauta
     return informe, recomendacion
+
+
+def recomendacion_valida(texto):
+    """False si está vacía, es muy corta o repite la misma expresión de 3 palabras 3 veces o más."""
+    if len(texto) < 25:
+        return False
+    palabras = re.findall(r"[\wáéíóúüñ]+", texto.lower())
+    trigramas = [" ".join(palabras[i:i + 3]) for i in range(len(palabras) - 2)]
+    return not any(trigramas.count(t) >= 3 for t in set(trigramas))
 
 
 # ---------------------------------------------------------------- traducción

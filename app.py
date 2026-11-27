@@ -115,8 +115,7 @@ def flujo_informe(archivo_csv, nota, max_tokens, voz):
         informe, recomendacion = modelos.generar_informe(actividad, etiqueta, int(max_tokens), nota=nota)
         yield informe, recomendacion, etiqueta, None, "4/4 Generando el audio..."
 
-        texto_audio = f"{informe} Mi recomendación: {recomendacion}" if recomendacion else informe
-        audio = modelos.texto_a_voz(texto_audio, voz)
+        audio = modelos.texto_a_voz(recomendacion or informe, voz)  # se lee solo la recomendación
         logger.info("Informe terminado")
         yield informe, recomendacion, etiqueta, audio, "Listo"
     except Exception as e:
@@ -179,7 +178,7 @@ def crear_interfaz():
                     sentimiento = gr.Textbox(label="Sentimiento de tu nota", interactive=False)
                     informe = gr.Textbox(label="Informe", lines=5, interactive=False)
                     recomendacion = gr.Textbox(label="Recomendación para ti", lines=3, interactive=False)
-                    audio = gr.Audio(label="Informe y recomendación en audio", interactive=False)
+                    audio = gr.Audio(label="Recomendación en audio", interactive=False)
             boton_inf.click(
                 flujo_informe,
                 inputs=[archivo, nota, tokens_inf, voz],
